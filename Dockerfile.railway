@@ -28,9 +28,9 @@ USER scraper
 # Expose port
 EXPOSE $PORT
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:$PORT/_stcore/health || exit 1
+# Health check - removed for Railway (Railway handles this)
+# HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+#   CMD curl -f http://localhost:$PORT/_stcore/health || exit 1
 
-# Start Streamlit GUI for Railway
-CMD streamlit run src/gui/streamlit_app.py --server.port=$PORT --server.address=0.0.0.0 --server.headless=true --server.enableCORS=false --server.enableXsrfProtection=false
+# Start Streamlit GUI for Railway - simplified
+CMD ["streamlit", "run", "src/gui/streamlit_app.py", "--server.port=8000", "--server.address=0.0.0.0", "--server.headless=true"]

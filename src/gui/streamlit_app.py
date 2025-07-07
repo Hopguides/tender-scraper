@@ -9,6 +9,13 @@ from typing import List, Dict, Any, Optional
 
 import sys
 import os
+from dotenv import load_dotenv
+
+# Load environment variables for Railway/cloud deployment
+load_dotenv('tender.env')
+# Also try loading from system environment (Railway uses this)
+load_dotenv()
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from src.database.supabase_client import SupabaseClient
