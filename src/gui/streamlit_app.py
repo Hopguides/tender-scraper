@@ -40,9 +40,32 @@ st.set_page_config(
 @st.cache_resource
 def get_db_client():
     try:
+        # Debug environment variables
+        supabase_url = os.getenv("SUPABASE_URL")
+        supabase_key = os.getenv("SUPABASE_KEY")
+        
+        if not supabase_url:
+            st.error("❌ SUPABASE_URL environment variable not set")
+            return None
+        if not supabase_key:
+            st.error("❌ SUPABASE_KEY environment variable not set")
+            return None
+            
+        st.info(f"🔗 Connecting to Supabase: {supabase_url[:20]}...")
+        
         return SupabaseClient()
     except Exception as e:
-        st.error(f"Database connection failed: {e}")
+        st.error(f"❌ Database connection failed: {e}")
+        st.error(f"Error type: {type(e).__name__}")
+        
+        # Show environment debug info
+        with st.expander("🔍 Environment Debug Info"):
+            st.write("Environment variables status:")
+            env_vars = ['SUPABASE_URL', 'SUPABASE_KEY', 'SAM_GOV_API_KEY', 'TED_API_KEY']
+            for var in env_vars:
+                value = os.getenv(var)
+                st.write(f"- {var}: {'✅ Set' if value else '❌ Not Set'}")
+        
         return None
 
 # Glavna funkcija
