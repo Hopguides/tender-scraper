@@ -18,15 +18,14 @@ COPY . .
 # Nastavi environment variables
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
-ENV PORT=8000
+
+# Make Python startup script executable
+RUN chmod +x railway_startup.py
 
 # Ustvari non-root uporabnika
 RUN useradd --create-home --shell /bin/bash scraper
 RUN chown -R scraper:scraper /app
 USER scraper
 
-# Expose port
-EXPOSE $PORT
-
-# Direct Python startup (avoiding shell script permissions)
-CMD ["sh", "-c", "echo '🚂 Railway starting...' && python3 debug_env.py && streamlit run src/gui/streamlit_app.py --server.port=${PORT:-8000} --server.address=0.0.0.0 --server.headless=true"]
+# Use Python startup script for reliable port handling
+CMD ["python3", "railway_startup.py"]
