@@ -32,10 +32,11 @@ def main():
     print("\n🧪 Testing Environment Loading:")
     try:
         sys.path.append('/app')
-        from debug_env import main as debug_main
-        debug_main()
+        import debug_env
+        # debug_env is a script, not a module with main function
+        print("✅ Debug env script exists")
     except Exception as e:
-        print(f"❌ Debug failed: {e}")
+        print(f"❌ Debug import failed: {e}")
     
     # Start Streamlit
     print(f"\n🚀 Starting Streamlit on port {port}...")
@@ -53,9 +54,11 @@ def main():
     
     print(f"Command: {' '.join(cmd)}")
     
-    # Execute streamlit
+    # Execute streamlit using subprocess instead of exec
     try:
-        os.execvp('streamlit', cmd)
+        print("🚀 Launching Streamlit...")
+        result = subprocess.run(cmd, cwd='/app')
+        sys.exit(result.returncode)
     except Exception as e:
         print(f"❌ Failed to start Streamlit: {e}")
         sys.exit(1)

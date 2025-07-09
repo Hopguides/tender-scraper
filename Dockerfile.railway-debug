@@ -1,0 +1,33 @@
+FROM python:3.11-slim
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements first for better caching
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source code
+COPY . .
+
+# Create non-root user
+RUN groupadd -r scraper && useradd -r -g scraper scraper
+
+# Set permissions
+RUN chown -R scraper:scraper /app
+
+# Switch to non-root user
+USER scraper
+
+# Expose port (Railway provides PORT environment variable)
+EXPOSE $PORT
+
+# Use the new startup script
+CMD ["python", "railway_startup_new.py"]

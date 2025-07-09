@@ -79,3 +79,11 @@ except Exception as e:
     traceback.print_exc()
 
 print("\n🎯 DEBUG COMPLETE")
+
+def main():
+    """Main function for Railway startup"""
+    print("🚀 Debug environment check completed")
+    return True
+
+if __name__ == "__main__":
+    main()

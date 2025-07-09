@@ -212,5 +212,12 @@ class SupabaseClient:
             response = self.client.table("sources").select("count", count="exact").execute()
             return response.count is not None
         except Exception as e:
+            # Log detailed error for debugging
             logger.error(f"Database connection test failed: {e}")
+            print(f"Database connection test failed: {e}")
+            
+            # Additional debugging info
+            print(f"SUPABASE_URL length: {len(self.url) if self.url else 'None'}")
+            print(f"SUPABASE_KEY length: {len(self.key) if self.key else 'None'}")
+            
             return False
