@@ -32,5 +32,9 @@ EXPOSE $PORT
 # HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 #   CMD curl -f http://localhost:$PORT/_stcore/health || exit 1
 
-# Debug mode - run environment check first, then Streamlit
-CMD ["sh", "-c", "python debug_env.py && streamlit run src/gui/streamlit_app.py --server.port=8000 --server.address=0.0.0.0 --server.headless=true"]
+# Copy startup script and make executable
+COPY railway_start.sh .
+RUN chmod +x railway_start.sh
+
+# Use startup script for better environment handling
+CMD ["./railway_start.sh"]

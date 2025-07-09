@@ -7,9 +7,14 @@ import os
 import sys
 from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv('tender.env')
-load_dotenv()
+# Load environment variables - Railway uses system env, local uses tender.env
+try:
+    load_dotenv('tender.env')  # For local development
+    print("✅ Loaded tender.env file")
+except:
+    print("ℹ️  No tender.env file (Railway uses system environment)")
+
+load_dotenv()  # Load from system environment
 
 print("🔍 ENVIRONMENT VARIABLES DEBUG")
 print("=" * 50)
@@ -50,20 +55,27 @@ try:
     
     # Test connection
     try:
+        print("Creating SupabaseClient...")
         db = SupabaseClient()
         print("✅ SupabaseClient initialized")
         
+        print("Testing connection...")
         result = db.test_connection()
         print(f"✅ Connection test: {result}")
         
         if result:
+            print("Getting statistics...")
             stats = db.get_statistics()
             print(f"✅ Stats: {stats}")
         
     except Exception as e:
         print(f"❌ SupabaseClient error: {e}")
+        import traceback
+        traceback.print_exc()
         
 except Exception as e:
     print(f"❌ Import error: {e}")
+    import traceback
+    traceback.print_exc()
 
 print("\n🎯 DEBUG COMPLETE")

@@ -12,7 +12,11 @@ import os
 from dotenv import load_dotenv
 
 # Load environment variables for Railway/cloud deployment
-load_dotenv('tender.env')
+try:
+    load_dotenv('tender.env')  # For local development
+except:
+    pass  # Railway doesn't have tender.env, uses system environment
+
 # Also try loading from system environment (Railway uses this)
 load_dotenv()
 

@@ -2,7 +2,11 @@ import os
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 
-load_dotenv('tender.env')
+# Load environment variables - Railway uses system env, local uses tender.env
+try:
+    load_dotenv('tender.env')  # For local development
+except:
+    pass  # Railway doesn't have tender.env, uses system environment
 
 
 class Config:

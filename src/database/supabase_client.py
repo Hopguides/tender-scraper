@@ -9,8 +9,11 @@ from dotenv import load_dotenv
 from .models import Source, Tender, ScrapingLog
 from ..scrapers.base_scraper import TenderData
 
-# Load environment variables
-load_dotenv('tender.env')
+# Load environment variables - Railway uses system env, local uses tender.env
+try:
+    load_dotenv('tender.env')  # For local development
+except:
+    pass  # Railway doesn't have tender.env, uses system environment
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +26,20 @@ class SupabaseClient:
         if not self.url or not self.key:
             raise ValueError("Supabase URL and key must be provided")
         
-        self.client: Client = create_client(self.url, self.key)
+        # Create Supabase client with explicit options for Railway compatibility
+        try:
+            self.client: Client = create_client(
+                self.url, 
+                self.key,
+                options={
+                    "auto_refresh_token": True,
+                    "persist_session": False
+                }
+            )
+        except Exception as e:
+            # Fallback for older Supabase versions
+            logger.warning(f"Advanced client options failed, using basic client: {e}")
+            self.client: Client = create_client(self.url, self.key)
     
     def get_sources(self, active_only: bool = True) -> List[Source]:
         try:
