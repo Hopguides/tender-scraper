@@ -28,13 +28,5 @@ USER scraper
 # Expose port
 EXPOSE $PORT
 
-# Health check - removed for Railway (Railway handles this)
-# HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-#   CMD curl -f http://localhost:$PORT/_stcore/health || exit 1
-
-# Copy startup script and make executable
-COPY railway_start.sh .
-RUN chmod +x railway_start.sh
-
-# Use startup script for better environment handling
-CMD ["./railway_start.sh"]
+# Direct Python startup (avoiding shell script permissions)
+CMD ["sh", "-c", "echo '🚂 Railway starting...' && python3 debug_env.py && streamlit run src/gui/streamlit_app.py --server.port=${PORT:-8000} --server.address=0.0.0.0 --server.headless=true"]
