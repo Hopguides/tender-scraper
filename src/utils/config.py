@@ -1,12 +1,44 @@
 import os
+import logging
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 
-# Load environment variables - Railway uses system env, local uses tender.env
-try:
-    load_dotenv('tender.env')  # For local development
-except:
-    pass  # Railway doesn't have tender.env, uses system environment
+# Setup logging first
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+def load_environment():
+    """Load environment variables with Railway fallback"""
+    try:
+        # Za lokalni razvoj
+        if os.path.exists('tender.env'):
+            load_dotenv('tender.env')
+            logger.info("✅ Loaded tender.env for local development")
+        else:
+            logger.info("ℹ️ Using Railway system environment variables")
+    except Exception as e:
+        logger.warning(f"⚠️ Environment loading warning: {e}")
+    
+    # Preveri kritične spremenljivke
+    required_vars = [
+        'SUPABASE_URL',
+        'SUPABASE_KEY'
+    ]
+    
+    missing = []
+    for var in required_vars:
+        if not os.getenv(var):
+            missing.append(var)
+    
+    if missing:
+        logger.error(f"❌ Missing environment variables: {missing}")
+        # Don't raise exception for Railway - some vars might be set later
+        logger.warning("⚠️ Some environment variables missing - check Railway dashboard")
+    else:
+        logger.info("✅ All critical environment variables loaded")
+
+# Load environment on import
+load_environment()
 
 
 class Config:

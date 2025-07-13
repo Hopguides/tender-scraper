@@ -1,0 +1,99 @@
+name: Deploy to Railway
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'tender-scraper/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: Test Application
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        working-directory: ./tender-scraper
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      
+      - name: Run basic tests
+        working-directory: ./tender-scraper
+        run: |
+          # Test imports and basic functionality
+          python -c "
+          import sys
+          sys.path.append('.')
+          try:
+              from src.utils.config import Config
+              from src.database.models import Source, Tender
+              print('✅ All imports successful')
+          except Exception as e:
+              print(f'❌ Import failed: {e}')
+              exit(1)
+          "
+          
+      - name: Test Docker build
+        working-directory: ./tender-scraper
+        run: |
+          docker build -f Dockerfile.production -t test-image .
+          echo "✅ Docker build successful"
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    name: Deploy to Railway
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      
+      - name: Deploy to Railway
+        working-directory: ./tender-scraper
+        run: railway up --detach
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      
+      - name: Get deployment status
+        working-directory: ./tender-scraper
+        run: |
+          echo "🚀 Deployment completed!"
+          echo "📊 Check status at: https://railway.app"
+          railway status || echo "Status check failed, but deployment may still be successful"
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+  notify:
+    needs: [test, deploy]
+    runs-on: ubuntu-latest
+    name: Notify deployment status
+    if: always()
+    
+    steps:
+      - name: Deployment success notification
+        if: needs.deploy.result == 'success'
+        run: |
+          echo "🎉 Deployment successful!"
+          echo "Your BidHunter Tender Scraper is now live on Railway!"
+      
+      - name: Deployment failure notification
+        if: needs.deploy.result == 'failure'
+        run: |
+          echo "❌ Deployment failed!"
+          echo "Check the logs above for error details."

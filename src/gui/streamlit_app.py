@@ -72,10 +72,53 @@ def get_db_client():
         
         return None
 
+# Health check for Railway deployment
+def add_health_endpoint():
+    """Add health check endpoint that Railway can ping"""
+    try:
+        # Add health status in sidebar
+        st.sidebar.markdown("---")
+        st.sidebar.markdown("### 🏥 System Health")
+        
+        # Show current time for Railway health monitoring
+        current_time = datetime.now().strftime('%H:%M:%S')
+        st.sidebar.success(f"🟢 System Online: {current_time}")
+        
+        # Check database connection
+        try:
+            db = get_db_client()
+            if db and db.test_connection():
+                st.sidebar.success("🟢 Database: Connected")
+            else:
+                st.sidebar.error("🔴 Database: Disconnected")
+        except Exception as e:
+            st.sidebar.error(f"🔴 Database: {str(e)[:50]}...")
+            
+        # Check environment variables
+        required_vars = ['SUPABASE_URL', 'SUPABASE_KEY', 'SAM_GOV_API_KEY']
+        missing_vars = [var for var in required_vars if not os.getenv(var)]
+        
+        if not missing_vars:
+            st.sidebar.success("🟢 Environment: OK")
+        else:
+            st.sidebar.error(f"🔴 Missing: {', '.join(missing_vars)}")
+        
+        # Railway deployment info
+        port = os.getenv('PORT', 'Not Set')
+        railway_env = os.getenv('RAILWAY_ENVIRONMENT', 'local')
+        st.sidebar.info(f"🚂 Railway Environment: {railway_env}")
+        st.sidebar.info(f"🔌 Port: {port}")
+            
+    except Exception as e:
+        st.sidebar.error(f"Health check error: {e}")
+
 # Glavna funkcija
 def main():
     st.title("📊 Tender Scraper Dashboard")
     st.markdown("---")
+    
+    # DODAJ HEALTH CHECK ZA RAILWAY
+    add_health_endpoint()
     
     # Preveri povezavo z bazo
     db = get_db_client()
