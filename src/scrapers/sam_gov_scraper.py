@@ -1,315 +1,115 @@
-from typing import Optional, List, Dict, Any
-from datetime import datetime, timedelta
-import logging
-import json
+import os
+import requests
+from datetime import datetime
+from typing import List, Dict, Any
+from .base_scraper import BaseScraper
 import time
-from urllib.parse import urlencode
-
-from .base_scraper import BaseScraper, TenderData, ScrapingResult
+import logging
 
 logger = logging.getLogger(__name__)
 
 
-class SAMGovScraper(BaseScraper):
-    def __init__(self, source_id: str, base_url: str, config: Dict[str, Any] = None):
-        super().__init__(source_id, base_url, config)
-        self.api_key = config.get("api_key", "") if config else ""
-        self.api_endpoint = config.get("api_endpoint", "https://api.sam.gov/opportunities/v2/search")
-        # Konfiguracijski parametri
-        self.days_back = config.get("days_back", 1) if config else 1  # Default 24 ur
-        
-        if self.api_key:
-            self.session.headers.update({
-                'X-API-Key': self.api_key
-            })
+class SamGovScraper(BaseScraper):
+    """SAM.gov scraper z API key management in rate limiting."""
     
-    def test_connection(self) -> bool:
-        try:
-            from datetime import datetime, timedelta
-            
-            # SAM.gov API zahteva postedFrom in postedTo datume
-            date_from = (datetime.now() - timedelta(days=self.days_back)).strftime('%m/%d/%Y')
-            date_to = datetime.now().strftime('%m/%d/%Y')
-            
-            params = {
-                'limit': 1,
-                'postedFrom': date_from,
-                'postedTo': date_to,
-                'api_key': self.api_key
-            }
-            
-            # Implementiraj retry z exponential backoff za rate limiting
-            max_retries = 3
-            for attempt in range(max_retries):
-                try:
-                    response = self.session.get(self.api_endpoint, params=params, timeout=30)
-                    
-                    if response.status_code == 200:
-                        return True
-                    elif response.status_code == 429:
-                        retry_after = int(response.headers.get('Retry-After', 60))
-                        wait_time = min(retry_after, 120)  # Max 2 minute wait
-                        logger.warning(f"Rate limit hit (attempt {attempt + 1}). Waiting {wait_time} seconds...")
-                        time.sleep(wait_time)
-                        continue
-                    else:
-                        logger.error(f"SAM.gov API error: {response.status_code} - {response.text}")
-                        return False
-                        
-                except Exception as e:
-                    if "429" in str(e) and attempt < max_retries - 1:
-                        wait_time = (2 ** attempt) * 30  # 30s, 60s, 120s
-                        logger.warning(f"Rate limit exception (attempt {attempt + 1}). Waiting {wait_time} seconds...")
-                        time.sleep(wait_time)
-                        continue
-                    raise e
-            
-            return False
-        except Exception as e:
-            logger.error(f"SAM.gov connection test failed: {e}")
-            return False
-    
-    def scrape(self, limit: Optional[int] = None) -> ScrapingResult:
-        result = ScrapingResult(
-            success=False,
-            records_found=0,
-            records_new=0,
-            records_updated=0,
-            tenders=[]
-        )
+    def __init__(self):
+        super().__init__()
+        self.api_key = os.getenv('SAM_GOV_API_KEY')
+        self.base_url = "https://api.sam.gov/prod/opportunities/v2/search"
+        self.last_call_time = 0
+        self.min_time_between_calls = 6  # 10 calls per minute = 6 seconds
         
-        try:
-            # Omejimo na konfigurirane dni (default 24 ur)
-            date_from = (datetime.now() - timedelta(days=self.days_back)).strftime('%m/%d/%Y')
-            date_to = datetime.now().strftime('%m/%d/%Y')
+        if not self.api_key:
+            raise ValueError("SAM_GOV_API_KEY not found in environment variables")
             
-            params = {
-                'limit': min(limit or 50, 50),  # Zmanjšaj na 50 za rate limiting
-                'offset': 0,
-                'postedFrom': date_from,
-                'postedTo': date_to,
-                'api_key': self.api_key
-            }
-            
-            page = 0
-            max_pages = 5  # Zmanjšaj število strani
-            
-            while page < max_pages:
-                params['offset'] = page * params['limit']
-                
-                # Rate limiting handling z retry
-                max_retries = 3
-                response = None
-                
-                for attempt in range(max_retries):
-                    try:
-                        response = self.session.get(self.api_endpoint, params=params, timeout=30)
-                        
-                        if response.status_code == 200:
-                            break
-                        elif response.status_code == 429:
-                            retry_after = int(response.headers.get('Retry-After', 60))
-                            wait_time = min(retry_after, 120)
-                            logger.warning(f"Rate limit hit on page {page}, attempt {attempt + 1}. Waiting {wait_time}s...")
-                            time.sleep(wait_time)
-                            continue
-                        else:
-                            logger.error(f"SAM.gov API error: {response.status_code} - {response.text}")
-                            break
-                            
-                    except Exception as e:
-                        if "429" in str(e) and attempt < max_retries - 1:
-                            wait_time = (2 ** attempt) * 30
-                            logger.warning(f"Rate limit exception on page {page}, attempt {attempt + 1}. Waiting {wait_time}s...")
-                            time.sleep(wait_time)
-                            continue
-                        logger.error(f"Request failed: {e}")
-                        break
-                
-                if not response or response.status_code != 200:
-                    break
-                
-                try:
-                    data = response.json()
-                except json.JSONDecodeError:
-                    logger.error("Invalid JSON response from SAM.gov API")
-                    break
-                
-                opportunities = data.get('opportunitiesData', [])
-                
-                if not opportunities:
-                    logger.info("No more opportunities found")
-                    break
-                
-                for opp in opportunities:
-                    tender_data = self._parse_opportunity(opp)
-                    if tender_data and self.validate_tender_data(tender_data):
-                        result.tenders.append(tender_data)
-                
-                result.records_found += len(opportunities)
-                page += 1
-                
-                # Dodaj delay med stranmi za rate limiting
-                if page < max_pages and len(opportunities) >= params['limit']:
-                    time.sleep(2)  # 2 sekundi med zahtevki
-                
-                # Če je manj zapisov kot limit, smo na koncu
-                if len(opportunities) < params['limit']:
-                    break
-            
-            result.success = True
-            result.records_new = len(result.tenders)
-            
-        except Exception as e:
-            logger.error(f"Error scraping SAM.gov: {e}")
-            result.error_message = str(e)
-        
-        return result
+        # Session setup
+        self.session = requests.Session()
+        self.session.headers.update({
+            'Accept': 'application/json',
+            'User-Agent': 'BidHunter/1.0 (Contact: admin@bidhunter.com)'
+        })
     
-    def _parse_opportunity(self, opp: Dict[str, Any]) -> Optional[TenderData]:
-        try:
-            # Preverimo če je opp veljaven
-            if not opp or not isinstance(opp, dict):
-                logger.warning("Invalid opportunity data: not a dict or None")
+    def _rate_limit(self):
+        """Enforce SAM.gov rate limits (10 calls per minute)."""
+        elapsed = time.time() - self.last_call_time
+        if elapsed < self.min_time_between_calls:
+            sleep_time = self.min_time_between_calls - elapsed
+            self.logger.info(f"Rate limiting: sleeping {sleep_time:.2f} seconds")
+            time.sleep(sleep_time)
+        self.last_call_time = time.time()
+        
+    def _extract_nested_value(self, data: dict, path: str) -> Any:
+        """Extract nested values like organizationHierarchy.org.name"""
+        keys = path.split('.')
+        value = data
+        for key in keys:
+            if isinstance(value, dict):
+                value = value.get(key)
+            else:
                 return None
-                
-            # Izvlečemo osnovne podatke
-            external_id = opp.get('noticeId', '')
-            title = opp.get('title', '')
-            description = opp.get('description', '')
+        return value
+    
+    def fetch_opportunities(self, params: dict = None) -> List[Dict]:
+        """Fetch opportunities from SAM.gov API"""
+        self._rate_limit()
+        
+        default_params = {
+            'api_key': self.api_key,
+            'postedFrom': datetime.now().strftime('%m/%d/%Y'),
+            'postedTo': datetime.now().strftime('%m/%d/%Y'),
+            'limit': 100,
+            'offset': 0
+        }
+        
+        if params:
+            default_params.update(params)
             
-            # Preverimo obvezne podatke
-            if not external_id or not title:
-                logger.warning(f"Missing required data - ID: {external_id}, Title: {title}")
-                return None
-            
-            # Datumi - uporabi robust date parsing
-            publication_date = self._parse_date(opp.get('postedDate'))
-            deadline = self._parse_date(opp.get('responseDeadLine'))
-            
-            # Vrednost - safe parsing
-            estimated_value = None
-            try:
-                award = opp.get('award')
-                if award and isinstance(award, dict):
-                    amount = award.get('awardAmount')
-                    if amount and str(amount).replace('.', '').replace(',', '').isdigit():
-                        estimated_value = float(str(amount).replace(',', ''))
-            except (ValueError, TypeError) as e:
-                logger.warning(f"Could not parse award amount: {e}")
-            
-            # Kontaktni podatki - safe parsing
-            contact_email = None
-            contacts = opp.get('pointOfContact')
-            if contacts and isinstance(contacts, list):
-                for contact in contacts:
-                    if contact and isinstance(contact, dict) and contact.get('email'):
-                        contact_email = contact['email']
-                        break
-            
-            # URL
-            tender_url = f"https://sam.gov/opp/{external_id}"
-            
-            # NAICS kodi (podobni CPV) - safe parsing
-            naics_codes = []
-            naics_code = opp.get('naicsCode')
-            if naics_code and str(naics_code).strip():
-                naics_codes = [str(naics_code).strip()]
-            
-            # Organizacija
-            contracting_authority = opp.get('organizationName', '')
-            
-            return TenderData(
-                external_id=external_id,
-                title=title,
-                description=description,
-                publication_date=publication_date,
-                deadline=deadline,
-                estimated_value=estimated_value,
-                currency='USD',
-                contracting_authority=contracting_authority,
-                contact_email=contact_email,
-                tender_url=tender_url,
-                cpv_codes=naics_codes,
-                raw_data=opp
+        try:
+            response = self.session.get(
+                self.base_url,
+                params=default_params,
+                timeout=30
             )
-            
-        except Exception as e:
-            logger.error(f"Error parsing SAM.gov opportunity: {e}")
-            return None
-    
-    def _parse_date(self, date_string: str) -> Optional[datetime]:
-        """
-        Robust date parsing za različne ISO 8601 formate
-        """
-        if not date_string:
-            return None
-            
-        try:
-            # Poskusi z dateutil.parser za ISO 8601 format
-            try:
-                from dateutil import parser
-                return parser.isoparse(date_string).replace(tzinfo=None)
-            except ImportError:
-                # Fallback na osnovni parsing
-                logger.warning("dateutil.parser not available, using basic parsing")
-                
-            # Osnovni parsing formati
-            formats = [
-                '%Y-%m-%d',
-                '%Y-%m-%d %H:%M:%S',
-                '%Y-%m-%dT%H:%M:%S',
-                '%Y-%m-%dT%H:%M:%SZ',
-                '%Y-%m-%dT%H:%M:%S%z'
-            ]
-            
-            for fmt in formats:
-                try:
-                    return datetime.strptime(date_string, fmt)
-                except ValueError:
-                    continue
-                    
-            # Če nič ne deluje, poskusi z regex za ISO 8601
-            import re
-            # Remove timezone info za osnovni parsing
-            clean_date = re.sub(r'[+-]\d{2}:\d{2}$', '', date_string)
-            clean_date = re.sub(r'Z$', '', clean_date)
-            
-            try:
-                return datetime.fromisoformat(clean_date)
-            except ValueError:
-                pass
-                
-            logger.error(f"Could not parse date: {date_string}")
-            return None
-            
-        except Exception as e:
-            logger.error(f"Error parsing date {date_string}: {e}")
-            return None
-    
-    def get_tender_details(self, tender_id: str) -> Optional[TenderData]:
-        try:
-            # SAM.gov API endpoint za posamezno priložnost
-            url = f"https://api.sam.gov/opportunities/v2/search"
-            params = {
-                'noticeId': tender_id,
-                'api_key': self.api_key
-            }
-            
-            response = self.session.get(url, params=params)
-            
-            if response.status_code != 200:
-                logger.error(f"SAM.gov API error for tender {tender_id}: {response.status_code}")
-                return None
+            response.raise_for_status()
             
             data = response.json()
             opportunities = data.get('opportunitiesData', [])
             
-            if opportunities:
-                return self._parse_opportunity(opportunities[0])
+            # Log important metadata
+            self.logger.info(f"Fetched {len(opportunities)} opportunities")
+            self.logger.info(f"Total available: {data.get('totalRecords', 0)}")
             
-            return None
+            return opportunities
             
-        except Exception as e:
-            logger.error(f"Error fetching SAM.gov tender details {tender_id}: {e}")
-            return None
+        except requests.exceptions.RequestException as e:
+            self.logger.error(f"SAM.gov API error: {e}")
+            return []
+    
+    def scrape(self, limit: int = 100, dry_run: bool = False) -> Dict[str, int]:
+        """Main scraping method using new high-level upsert function"""
+        all_opportunities = []
+        offset = 0
+        
+        while len(all_opportunities) < limit:
+            batch = self.fetch_opportunities({
+                'limit': min(100, limit - len(all_opportunities)),
+                'offset': offset
+            })
+            
+            if not batch:
+                break
+                
+            all_opportunities.extend(batch)
+            offset += 100
+            
+            self.logger.info(f"Progress: {len(all_opportunities)}/{limit}")
+        
+        # Use the high-level function from supabase_client
+        stats = self.db_client.upsert_tenders_from_source(
+            all_opportunities[:limit],
+            'sam.gov',
+            dry_run=dry_run
+        )
+        
+        return stats
+    
