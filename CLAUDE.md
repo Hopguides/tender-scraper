@@ -453,3 +453,69 @@ curl "http://localhost:3000/api/test-scraping?operation=scrape&limit=1"
 
 **Status: PRODUCTION READY VERCEL SYSTEM** 🚀  
 **Achievement: From Edge Functions hell to working system in 2 hours** ⚡
+
+---
+
+## 🎯 KLJUČNI PROBLEMI ZA REŠEVANJE (september-oktober 2025)
+
+### **1. SKALABILNOST SCRAPINGA**
+**Problem:** Trenutno 1 tender/test → Potrebno 100+ tenders/dan  
+**Rešitve:**
+- Florida portals scraping z Firecrawl v2 batch processing
+- TED European tenders integration  
+- Cron job za daily automated scraping
+- Rate limiting in concurrent processing
+- Error handling za failed scrapes
+
+### **2. AI EMBEDDINGS & MATCHING SYSTEM**  
+**Problem:** Samo basic database insert → Potrebno intelligent matching  
+**Rešitve:**
+- Gemini embeddings za vse tenders (768-dim vectors)
+- Company capabilities extraction z OpenRouter
+- Cosine similarity matching algorithm
+- Match score calculation z business rules
+- Semantic search functionality
+
+### **3. DATABASE SCHEMA OPTIMIZATION**
+**Problem:** Basic schema (external_id, title, description) → Potrebno full metadata  
+**Rešitve:**  
+- Add agency_name, naics_codes, deadline columns
+- Vector embeddings storage (VECTOR type)
+- Performance indexes za search
+- Batch insert optimization
+- Schema migrations
+
+### **4. REAL-TIME DATA PIPELINE**
+**Problem:** Manual testing → Potrebno automated pipeline  
+**Rešitve:**
+- Webhook integration za new tenders
+- Real-time notifications sistem  
+- Data validation & cleaning
+- Duplicate detection
+- Source reliability tracking
+
+### **5. USER INTERFACE & EXPERIENCE**
+**Problem:** Samo API endpoints → Potrebno user-friendly interface  
+**Rešitve:**
+- Tender search & filter interface
+- Company profile management  
+- Match results dashboard
+- PDF document viewer
+- Bid submission tracking
+
+### **PRIORITETA 1 (naslednji teden):**
+```bash
+# Florida scraping integration
+curl "https://your-app.vercel.app/api/test-scraping?operation=scrape&source=florida&limit=10"
+
+# AI embeddings endpoint  
+curl "https://your-app.vercel.app/api/ai-processor?task=embed&target=tenders&limit=20"
+```
+
+### **PRIORITETA 2 (naslednji mesec):**
+- Complete schema migration
+- Automated daily scraping
+- Basic matching algorithm
+- Performance optimization
+
+**Cilj: 1000+ active tenders z intelligent matching do konca oktobra 2025** 🎯
