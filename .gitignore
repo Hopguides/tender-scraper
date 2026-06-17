@@ -93,4 +93,11 @@ htmlcov/
 coverage.xml
 *.cover
 .hypothesis/
-.pytest_cache/
+.pytest_cache/.DS_Store
+.env
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.log
